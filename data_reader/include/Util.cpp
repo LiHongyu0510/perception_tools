@@ -1,4 +1,6 @@
 #include "Util.h"
+#include <algorithm>
+#include <cctype>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -42,9 +44,32 @@ std::string getJsonField(nlohmann::json &data,std::string field){
 }
 
 
+namespace {
+std::string trimCopy(const std::string &str) {
+  auto first = std::find_if_not(str.begin(), str.end(), [](unsigned char ch) {
+    return std::isspace(ch) != 0;
+  });
+  auto last = std::find_if_not(str.rbegin(), str.rend(), [](unsigned char ch) {
+    return std::isspace(ch) != 0;
+  }).base();
+  return first < last ? std::string(first, last) : std::string();
+}
+}
+
 CarType getCarType(const std::string& str) {
-  auto it = product.find(str);
+  const std::string normalized_product = trimCopy(str);
+  auto it = product.find(normalized_product);
   return it != product.end() ? it->second : UNKNOWN_CAR;
+}
+
+CarType getCarType(const std::string& product, const std::string& model) {
+  const std::string normalized_product = trimCopy(product);
+  const std::string normalized_model = trimCopy(model);
+  auto it = product_model.find({normalized_product, normalized_model});
+  if (it != product_model.end()) {
+    return it->second;
+  }
+  return getCarType(normalized_product);
 }
 
 /**

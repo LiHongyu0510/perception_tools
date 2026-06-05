@@ -98,7 +98,8 @@ public:
         ///< read parameters from perception config        
         nlohmann::json json_data = getJsonStream(vehicle_info_path,std::string("log/perception/data/"));
         std::string car_type_str = getJsonField(json_data, "product");  
-        car_type = getCarType(car_type_str);
+        std::string vehicle_model = getJsonField(json_data, "model");
+        car_type = getCarType(car_type_str, vehicle_model);
         std::string config_path;
         ///< 对不同的车辆类型加载不同的配置文件
         switch (car_type)
@@ -130,8 +131,12 @@ public:
                 config_path = *splitStr(perception_path,"PerceptionCfg").begin() + "PerceptionCfg_3T.yaml";
                 printf("CAR_TYPE: %s\n", car_type_str.c_str());
                 break;
+            case YQ_S135_ARES:
+                config_path = *splitStr(perception_path,"PerceptionCfg").begin() + "PerceptionCfg_Ares.yaml";
+                printf("CAR_TYPE: %s, MODEL: %s\n", car_type_str.c_str(), vehicle_model.c_str());
+                break;
             default:
-                printf("cat type : %s is not support.\n", car_type_str.c_str());
+                printf("cat type : %s, model : %s is not support.\n", car_type_str.c_str(), vehicle_model.c_str());
                 break;
         }
         printf("config_path: %s\n", config_path.c_str());
@@ -167,5 +172,3 @@ public:
 }   // namespace perception
 
 #endif  // SWEEPERPERCEPTION_TYPEDEFINE_H
-
-

@@ -18,7 +18,8 @@ enum CarType{
     PS,
     PW,
     T6,
-    NC_V3
+    NC_V3,
+    YQ_S135_ARES
 };
 
 static std::map<std::string,CarType> product = {
@@ -32,6 +33,10 @@ static std::map<std::string,CarType> product = {
     {"NC-V3",NC_V3}
 };  
 
+static std::map<std::pair<std::string, std::string>,CarType> product_model = {
+    {{"YQ-S135", "Ares"}, YQ_S135_ARES}
+};
+
 namespace perception {
 namespace base {
 
@@ -40,6 +45,7 @@ nlohmann::json getJsonStream(const std::string &file_path,const std::string &dis
 std::string getJsonField(nlohmann::json &data,std::string field);
 
 CarType getCarType(const std::string& str);
+CarType getCarType(const std::string& product, const std::string& model);
 /**
  * @brief 分割字符串
  * @param str 待分割字符
