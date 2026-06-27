@@ -24,7 +24,12 @@ SKIP_PLAYBACK=1 ./pipeline.sh <dataset>
 # 跳过已完成的步骤
 SKIP_LIDAR=1 SKIP_VIDEO=1 ./pipeline.sh <dataset>
 ```
-
+```bash
+# 解码视频流
+python3 sensors_decode/h265_decode/h265_decode_perception.py <video_folder> <output_folder> [bev_mode]
+# 雷达点云
+python3 sensors_decode/lidar_decode/lidar_decode.py <input_dir> [output_dir] [bin|pcd|txt] --workers 16
+```
 #### 环境变量
 
 | 变量 | 默认值 | 说明 |

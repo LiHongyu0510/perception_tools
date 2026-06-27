@@ -248,7 +248,7 @@ class RslidarDecode:
 
         stamp_ms = int(self._first_pts_time_ms)
         if self._save_pcd:
-            filename = self._out_dir / f"{frame_idx}_{stamp_ms}.pcd"
+            filename = self._out_dir / f"{stamp_ms}.pcd"
             with open(filename, "w") as f:
                 n = len(items)
                 if self._mode == "bev_mode":
@@ -482,6 +482,10 @@ class LivoxlidarDecode:
 
         self._is_hesai = ("hesai" in self._name.lower() or
                           "airy" in self._name.lower())
+        if len(self._data) >= 2:
+            first_id = _STRUCT_H_LE.unpack_from(self._data, 0)[0]
+            if first_id == 0xDDBB:
+                self._is_hesai = True
 
     def parse_and_save(self):
         """Main decode loop - parses packets from in-memory buffer."""
@@ -515,6 +519,10 @@ class LivoxlidarDecode:
             if off + bulk_size > data_len:
                 break
 
+            if data_id not in (0xDDBB, 0xCCAA):
+                sys.stderr.write(f"[livox] invalid data_id: 0x{data_id:04X}\n")
+                continue
+
             # Build output directly - no intermediate tuple list
             if is_text:
                 lines = self._parse_points_to_lines(data, off, points_num,
@@ -525,11 +533,17 @@ class LivoxlidarDecode:
 
             off += bulk_size
 
+            if is_text and not lines:
+                continue
+
             # Write frame output
             stamp_sec = timestamp // 1_000_000
+            stamp_ms = timestamp // 1_000_000
             if is_text:
                 ext = "pcd" if is_pcd else "txt"
-                filename = self._out_dir / f"{self._frame_counter}_{stamp_sec}.{ext}"
+                filename = self._out_dir / (
+                    f"{stamp_ms}.pcd" if is_pcd else f"{self._frame_counter}_{stamp_sec}.{ext}"
+                )
                 with open(filename, "w") as f:
                     if is_pcd:
                         n = len(lines)

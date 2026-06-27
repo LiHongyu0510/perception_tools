@@ -40,67 +40,81 @@ def _decode_varint(data: bytes, offset: int):
     return value, offset
 
 
+def _parse_frame_id(data: bytes, h2642_pos: int):
+    """
+    Find frame_id in the protobuf header before *h2642_pos*.
+
+    Supports both legacy flat headers (0a 05 + 5-digit id) and newer nested
+    headers (0a 16 0a 06 + 6-digit id).  Scans backwards for the innermost
+    0a LL tag whose payload is an ASCII digit string.
+    """
+    search_start = max(0, h2642_pos - 80)
+    for j in range(h2642_pos - 2, search_start, -1):
+        if data[j] != 0x0a or j + 1 >= h2642_pos:
+            continue
+        length = data[j + 1]
+        if not (4 <= length <= 12):
+            continue
+        fid_start = j + 2
+        fid_end = fid_start + length
+        if fid_end > h2642_pos:
+            continue
+        fid_bytes = data[fid_start:fid_end]
+        if fid_bytes.isascii() and fid_bytes.isdigit():
+            return fid_bytes.decode("ascii"), j, fid_end
+    return None, -1, -1
+
+
+def _parse_timestamp(data: bytes, search_start: int, h2642_pos: int):
+    """
+    Parse seconds/nanoseconds from a field-2 sub-message (12 XX) between
+    *search_start* and *h2642_pos*.  Returns timestamp_ms or None.
+    """
+    for j in range(search_start, h2642_pos):
+        if data[j] != 0x12 or j + 1 >= h2642_pos:
+            continue
+        ts_len = data[j + 1]
+        if not (8 <= ts_len <= 14):
+            continue
+
+        ts_data_start = j + 2
+        ts_data_end = ts_data_start + ts_len
+        if ts_data_end > len(data):
+            continue
+
+        off = ts_data_start
+        if off >= ts_data_end or data[off] != 0x08:
+            continue
+        off += 1
+        sec, off = _decode_varint(data, off)
+
+        if off >= ts_data_end or data[off] != 0x10:
+            continue
+        off += 1
+        nanosec, off = _decode_varint(data, off)
+
+        return sec * 1000 + nanosec // 1_000_000
+    return None
+
+
 def _parse_message_metadata(data: bytes, h2642_pos: int):
     """
     Parse frame_id and timestamp from the protobuf header that ends at h2642_pos.
 
-    The protobuf header before the "h2642" marker contains:
-      field 1: string frame_id (always 5 ASCII digits, tagged 0a 05)
-      field 2: sub-message with timestamp (tagged 12 0c)
-        field 1: varint seconds
-        field 2: varint nanoseconds
+    Supported layouts:
+      Legacy: 0a 05 + 5-digit frame_id, 12 0c + {sec, nsec}
+      New:    0a 16 { 0a 06 + 6-digit frame_id, 12 0c + {sec, nsec} } 2a 04 h2642
 
     Returns (frame_id, timestamp_ms) or (None, None) on parse failure.
     """
-    # Search backwards from h2642_pos for the frame_id field tag (0a 05).
-    # The frame_id is always a 5-byte ASCII digit string.
-    frame_id_tag = b'\x0a\x05'
-    tag_pos = data.rfind(frame_id_tag, max(0, h2642_pos - 60), h2642_pos)
-    if tag_pos == -1:
+    frame_id, _tag_pos, fid_end = _parse_frame_id(data, h2642_pos)
+    if frame_id is None:
         return None, None
 
-    frame_id_bytes = data[tag_pos + 2:tag_pos + 7]
-    try:
-        frame_id = frame_id_bytes.decode('ascii')
-    except UnicodeDecodeError:
+    timestamp_ms = _parse_timestamp(data, fid_end, h2642_pos)
+    if timestamp_ms is None:
         return None, None
 
-    # Find the timestamp sub-message: 12 XX (field 2, length-delimited)
-    # Look for the byte 0x12 (field 2 tag) followed by any reasonable length.
-    ts_pos = -1
-    ts_len = 12  # default
-    for j in range(tag_pos + 7, h2642_pos):
-        if data[j] == 0x12 and j + 1 < h2642_pos:
-            candidate_len = data[j + 1]
-            if 8 <= candidate_len <= 14:  # reasonable timestamp message size
-                ts_pos = j
-                ts_len = candidate_len
-                break
-
-    if ts_pos == -1:
-        return None, None
-
-    ts_data_start = ts_pos + 2
-    ts_data_end = ts_data_start + ts_len
-
-    if ts_data_end > len(data):
-        return None, None
-
-    # Decode the two varints inside the timestamp sub-message
-    off = ts_data_start
-    if off < ts_data_end and data[off] & 0x07 == 0:  # field 1, varint
-        off += 1  # skip tag byte (08)
-        sec, off = _decode_varint(data, off)
-    else:
-        return None, None
-
-    if off < ts_data_end and data[off] & 0x07 == 0:  # field 2, varint
-        off += 1  # skip tag byte (10)
-        nanosec, off = _decode_varint(data, off)
-    else:
-        return None, None
-
-    timestamp_ms = sec * 1000 + nanosec // 1_000_000
     return frame_id, timestamp_ms
 
 
