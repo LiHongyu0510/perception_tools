@@ -1,0 +1,13 @@
+# Datasets and raw logs
+/data/*
+!/data/.gitkeep
+
+# colcon / CMake build artifacts
+/build/
+/install/
+/log/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
